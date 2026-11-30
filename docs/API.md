@@ -1,10 +1,10 @@
 # API CONTRACT — Nature GO REST API (v1.0 MVP)
 
-> **Mục đích**: Tài liệu hợp đồng chung giữa Frontend và Backend. Cả hai team bám sát 100% cấu trúc request/response dưới đây để phát triển song song không cần đợi nhau.
+> **Mục đích**: Tài liệu hợp đồng chung giữa Frontend và Backend. Cả hai bên bám sát 100% cấu trúc request/response dưới đây để phát triển song song không cần đợi nhau.
 
 ## 1. Quy Ước Chung
 - **Base URL**: `/api` (Local: `http://localhost:4000/api`)
-- **Authentication**: Header `Authorization: Bearer <access_token>`
+- **Authentication**: Header `Authorization: Bearer <access_token>` (JWT của ứng dụng Nature GO)
 - **Response Thành Công**:
 ```json
 {
@@ -77,7 +77,7 @@
 ```json
 {
   "fullName": "Nguyễn Văn A",
-  "avatarUrl": "https://...",
+  "avatarUrl": "/api/uploads/file/avatars/usr_01.jpg",
   "bio": "Yêu môi trường xanh tại Đà Nẵng"
 }
 ```
@@ -96,7 +96,7 @@
         "severity": "HIGH",
         "status": "APPROVED",
         "address": "Ngũ Hành Sơn, Đà Nẵng",
-        "imageUrl": "https://...",
+        "imageUrl": "/api/uploads/file/reports/sample-1.jpg",
         "createdAt": "2026-11-30T06:00:00.000Z"
       }
     ],
@@ -117,25 +117,30 @@
 
 ---
 
-### 3.2. Uploads
+### 3.2. Uploads (SynapseOCS Proxy)
 #### `POST /api/uploads/image` (User, Admin)
 - **Content-Type**: `multipart/form-data` với field `file` (JPG/PNG/WEBP, tối đa 5MB).
+- **Hành vi Backend**: Upload file lên **SynapseOCS** (`nature-go-images` bucket) và trả về đường dẫn proxy ổn định.
 - **Response `201`**:
 ```json
 {
   "success": true,
   "data": {
-    "url": "/uploads/1732948200-beach-trash.jpg"
+    "key": "images/1732948200-beach-trash.jpg",
+    "url": "/api/uploads/file/images/1732948200-beach-trash.jpg"
   }
 }
 ```
+
+#### `GET /api/uploads/file/*` (Public — không cần auth header để thẻ `<img>` tải trực tiếp)
+- **Hành vi Backend**: Gọi `synapse.ocs.presign(bucket, key, { method: 'GET', expiresIn: 900 })` và trả về `302 Redirect` sang `signed.url`.
 
 ---
 
 ### 3.3. Pollution Reports
 #### `GET /api/reports` (Guest, User, Admin)
 - **Query Params**:
-  - `status` (optional): mặc định với Guest/User chỉ trả về `APPROVED,RESOLVED`; Admin có thể truyền `PENDING`.
+  - `status` (optional): mặc định với Guest/User chỉ trả về `APPROVED,RESOLVED`; Admin có thể truyền `PENDING` hoặc `ALL`.
   - `severity` (optional): `LOW | MEDIUM | HIGH | CRITICAL`
   - `search` (optional): từ khóa tìm kiếm theo tiêu đề/địa chỉ.
 - **Response `200`**:
@@ -152,7 +157,7 @@
       "latitude": 16.0544,
       "longitude": 108.2022,
       "address": "Đường Lê Văn Hiến, Ngũ Hành Sơn, Đà Nẵng",
-      "imageUrl": "/uploads/sample-1.jpg",
+      "imageUrl": "/api/uploads/file/reports/sample-1.jpg",
       "reporter": {
         "id": "usr_01",
         "fullName": "Nguyễn Văn A"
@@ -176,7 +181,7 @@
   "latitude": 16.0544,
   "longitude": 108.2022,
   "address": "Ngũ Hành Sơn, Đà Nẵng",
-  "imageUrl": "/uploads/sample-1.jpg"
+  "imageUrl": "/api/uploads/file/images/1732948200-beach-trash.jpg"
 }
 ```
 - **Response `201`**: Trả về report mới tạo với `status: "PENDING"`.
@@ -185,7 +190,7 @@
 
 ### 3.4. Cleanup Campaigns & Participation
 #### `GET /api/campaigns` (Guest, User, Admin)
-- **Query Params**: `status` (mặc định trả về `APPROVED,COMPLETED`), `reportId` (optional).
+- **Query Params**: `status` (mặc định trả về `APPROVED,COMPLETED`; Admin có thể truyền `PENDING` hoặc `ALL`), `reportId` (optional).
 - **Response `200`**:
 ```json
 {
@@ -203,7 +208,7 @@
       "longitude": 108.2456,
       "maxParticipants": 25,
       "participantsCount": 12,
-      "coverImageUrl": "/uploads/campaign-1.jpg",
+      "coverImageUrl": "/api/uploads/file/campaigns/campaign-1.jpg",
       "reportId": "rep_01",
       "organizer": {
         "id": "usr_01",
@@ -233,7 +238,7 @@
   "latitude": 16.0123,
   "longitude": 108.2456,
   "maxParticipants": 25,
-  "coverImageUrl": "/uploads/campaign-1.jpg",
+  "coverImageUrl": "/api/uploads/file/campaigns/campaign-1.jpg",
   "reportId": "rep_01"
 }
 ```
@@ -254,8 +259,8 @@
 {
   "summary": "Đã thu gom 15 bao rác thải nhựa và phát quang bụi rậm.",
   "wasteCollectedKg": 45.5,
-  "beforeImageUrl": "/uploads/before-1.jpg",
-  "afterImageUrl": "/uploads/after-1.jpg"
+  "beforeImageUrl": "/api/uploads/file/outcomes/before-1.jpg",
+  "afterImageUrl": "/api/uploads/file/outcomes/after-1.jpg"
 }
 ```
 - **Response `201`**: Trả về outcome mới tạo với `status: "PENDING"`.
@@ -279,6 +284,9 @@
   }
 }
 ```
+
+#### `GET /api/admin/moderation-queue` (Admin)
+- **Response `200`**: Trả về `{ pendingReports: [...], pendingCampaigns: [...], pendingOutcomes: [...] }` để Admin Dashboard tải gọn trong 1 request.
 
 #### `PATCH /api/admin/reports/:id/moderate` (Admin)
 - **Request Body**: `{ "status": "APPROVED | REJECTED", "adminNote": "Ghi chú tùy chọn" }`

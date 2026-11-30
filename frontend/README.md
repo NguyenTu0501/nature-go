@@ -1,6 +1,6 @@
 # Nature GO — Frontend (`React + TypeScript + Vite`)
 
-Tài liệu hướng dẫn độc lập dành cho **Frontend Agent**. Bạn có thể xây dựng hoàn chỉnh toàn bộ 10 trang giao diện MVP mà **không cần đợi Backend** bằng cách bám sát API Contract tại `../docs/API.md`.
+Tài liệu hướng dẫn độc lập dành cho **Frontend Dev & Frontend AI Agent**. Bạn có thể xây dựng hoàn chỉnh toàn bộ 10 trang giao diện MVP mà **không cần đợi Backend** bằng cách bám sát API Contract tại `../docs/API.md`.
 
 ## 1. Tech Stack Bắt Buộc
 - **Core**: React 18+, TypeScript, Vite
@@ -24,10 +24,12 @@ Tài liệu hướng dẫn độc lập dành cho **Frontend Agent**. Bạn có 
 | **Admin Dashboard** | `/admin` | `Admin` | 4-6 thẻ KPI tổng quan + 3 tab kiểm duyệt: `Reports`, `Campaigns`, `Outcomes` (nút Duyệt / Từ chối nhanh) |
 | **Login / Register** | `/auth` | `Guest` | Form chuyển đổi mượt mà Đăng nhập / Đăng ký, hiển thị lỗi validation rõ ràng |
 
-## 3. Yêu Cầu Responsive & Animation
+## 3. Yêu Cầu Responsive, Hiển Thị Ảnh & Animation
 - **Mobile-First**:
   - Mọi trang hiển thị chuẩn từ `375px` (điện thoại) đến `1440px` (desktop).
   - Trên mobile, Navbar thu gọn thành menu drawer hoặc bottom navigation bar dễ thao tác bằng ngón cái.
+- **Xử lý URL Ảnh (`resolveImageUrl`)**:
+  - API upload trả về dạng `/api/uploads/file/...`. Hãy tạo helper `resolveImageUrl(url)` tự động nối `VITE_API_ORIGIN` (ví dụ `http://localhost:4000`) nếu `url` bắt đầu bằng `/api/`.
 - **Animation Tinh Tế**:
   - Card hover nâng nhẹ (`translateY(-2px)` + shadow mượt).
   - Hiệu ứng fade-in/stagger nhẹ khi danh sách báo cáo/chiến dịch xuất hiện.

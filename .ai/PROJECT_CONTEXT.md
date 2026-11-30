@@ -3,7 +3,7 @@
 ## 1. Tổng Quan Sản Phẩm
 **Nature GO** là nền tảng kết nối cộng đồng trong các hoạt động bảo vệ môi trường tại địa phương, giúp người dân phát hiện, báo cáo các điểm ô nhiễm và cùng nhau tổ chức/tham gia các chiến dịch dọn dẹp thực tế.
 
-- **Sứ mệnh**: Biến nhận thức môi trường thành hành động thực tế có thể đo lường được thông qua bản đồ trực quan và minh chứng trước – sau (Before/After).
+- **Sứ mệnh**: Biến nhận thức môi trường thành hành động thực tế có thể đo lường được thông qua bản đồ tương tác và minh chứng trước – sau (Before/After).
 - **Bối cảnh sử dụng thực tế**: Người dùng nhìn thấy bãi rác tự phát/điểm ô nhiễm ngoài đường -> mở điện thoại chụp ảnh, gắn vị trí -> Admin duyệt lên bản đồ -> Cộng đồng tạo chiến dịch dọn dẹp tại điểm đó -> Tình nguyện viên tham gia và cập nhật ảnh kết quả sau khi dọn sạch.
 
 ## 2. Nhóm Người Dùng & Phân Quyền (Roles)
@@ -27,7 +27,7 @@
 
 ## 3. Luồng Nghiệp Vụ Xuyên Suốt (Core E2E Flow)
 ```text
-[User] Tạo Pollution Report (PENDING)
+[User] Upload ảnh (SynapseOCS) & Tạo Pollution Report (PENDING trong SynapseBase)
    │
    ▼
 [Admin] Kiểm duyệt báo cáo ──(REJECTED)──> Ẩn khỏi bản đồ

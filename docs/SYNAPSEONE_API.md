@@ -1,53 +1,109 @@
-# SYNAPSEONE PAAS — Tài Liệu Tích Hợp & Triển Khai
+# SYNAPSEONE API & SDK — Hướng Dẫn Tích Hợp Chính Thức
 
-- **Trang tài liệu chính thức**: `https://cloud.synapseone.space/docs`
-- **Mục tiêu**: Triển khai **Nature GO** (Frontend React/Vite + Backend Node.js/Express + Managed Database) lên nền tảng **SynapseOne PaaS** mà **không sử dụng Docker**.
+- **API Gateway**: `https://api.synapseone.space` (Local Docker Compose: `http://localhost:8080`)
+- **Console & Docs**: `https://cloud.synapseone.space/docs`
+- **SDK chính thức**: `npm install @synapseone/sdk`
 
-## 1. Kiến Trúc Triển Khai Trên SynapseOne PaaS
-Theo cấu hình dự án:
-- **Container**: Không sử dụng Docker (sử dụng Buildpack / Node.js Runtime trực tiếp của SynapseOne).
-- **Thành phần dịch vụ trên SynapseOne**:
-  1. **Backend Service (Node.js Web Service)**:
-     - Root Directory: `backend`
-     - Build Command: `npm install && npx prisma generate && npm run build`
-     - Start Command: `npx prisma migrate deploy && npm start`
-     - Port: Đọc động từ biến môi trường `process.env.PORT`
-  2. **Frontend Service (Static Site / Web Service)**:
-     - Root Directory: `frontend`
-     - Build Command: `npm install && npm run build`
-     - Publish / Output Directory: `dist`
-     - Biến môi trường lúc build: `VITE_API_BASE_URL=https://<backend-domain>.synapseone.space/api`
-  3. **Managed Database (PostgreSQL / MySQL)**:
-     - Khởi tạo 1 instance database trên SynapseOne và gắn chuỗi kết nối `DATABASE_URL` vào Backend Service.
+## 1. Các Dịch Vụ SynapseOne Sử Dụng Cho Nature GO (MVP)
+Theo kiến trúc dự án (không Docker, không Queue/Faststore/WebSocket), Nature GO chỉ sử dụng **4 thành phần** của SynapseOne:
+1. **IAM & API Keys**: Xác thực Backend với SynapseOne bằng header `X-API-Key: synapseone_...` (sử dụng API Key được BTC phát cho đội).
+2. **SynapseBase (`/v1/base`)**: Cơ sở dữ liệu Document & GeoJSON để lưu toàn bộ `users`, `pollution_reports`, `cleanup_campaigns`, `campaign_participants`, `cleanup_outcomes`.
+3. **SynapseOCS (`/v1/ocs`)**: Object Cloud Storage (S3-compatible) để lưu hình ảnh hiện trường và ảnh Trước/Sau (`Before/After`).
+4. **Synapse Tunnel (`/v1/tunnel` — tùy chọn lúc demo)**: Expose ứng dụng chạy local (`localhost`) ra internet qua outbound WebSocket mà không cần mở port mạng.
 
-## 2. Biến Môi Trường Chuẩn Trên SynapseOne
-### Backend Environment Variables
-```env
-NODE_ENV=production
-PORT=4000
-DATABASE_URL="postgresql://user:pass@host:5432/nature_go"
-JWT_SECRET="your-super-secret-jwt-key"
-JWT_EXPIRES_IN="7d"
-CORS_ORIGIN="https://<frontend-domain>.synapseone.space"
-UPLOAD_DIR="uploads"
+> **Scopes cần có trên SynapseOne API Key**: `base:read`, `base:write`, `base:delete`, `storage:read`, `storage:write`, `storage:delete` (hoặc `*`).
+
+---
+
+## 2. Khởi Tạo SDK Trong Backend (`@synapseone/sdk`)
+
+```ts
+import { SynapseOneClient } from '@synapseone/sdk';
+
+export const synapse = new SynapseOneClient({
+  baseUrl: process.env.SYNAPSEONE_BASE_URL || 'https://api.synapseone.space',
+  apiKey: process.env.SYNAPSEONE_API_KEY!,
+  timeoutMs: 15000,
+  maxAttempts: 3,
+});
+
+export const natureDb = synapse.base.database(
+  process.env.SYNAPSEONE_BASE_DB || 'nature-go'
+);
 ```
 
-### Frontend Environment Variables
-```env
-VITE_API_BASE_URL="https://<backend-domain>.synapseone.space/api"
-```
+---
 
-## 3. Tham Chiếu SynapseOne Platform API (`https://cloud.synapseone.space/docs`)
-> **Lưu ý cho Agent/Developer**: Khi cần tự động hóa deploy, quản lý project, database hoặc storage qua API của SynapseOne, hãy đối chiếu thông số token và endpoint từ `https://cloud.synapseone.space/docs` và điền vào bảng dưới đây:
+## 3. Tham Chiếu SynapseBase (`/v1/base`)
 
-| Nhóm API | Mục đích sử dụng | Header / Auth | Ghi chú Endpoint (Từ `cloud.synapseone.space/docs`) |
-|---|---|---|---|
-| **Authentication** | Xác thực API Token quản trị tài nguyên SynapseOne | `Authorization: Bearer <SYNAPSEONE_API_TOKEN>` | Kiểm tra mục Auth trong docs |
-| **Projects / Apps** | Tạo & cấu hình Web Service (Node.js) và Static App | `Authorization: Bearer <SYNAPSEONE_API_TOKEN>` | Cấu hình repo Git, branch, build & start command |
-| **Deployments** | Kích hoạt build/deploy mới & xem build logs | `Authorization: Bearer <SYNAPSEONE_API_TOKEN>` | Trigger deploy sau khi push code |
-| **Environment Variables** | Đồng bộ `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGIN` | `Authorization: Bearer <SYNAPSEONE_API_TOKEN>` | Cập nhật biến môi trường cho service |
-| **Databases** | Lấy connection string & trạng thái database | `Authorization: Bearer <SYNAPSEONE_API_TOKEN>` | Kết nối vào Prisma `DATABASE_URL` |
+### 3.1. Quản lý Database & Collection
+- **Tạo database**: `POST /v1/base/databases` -> `{ "name": "nature-go", "description": "Nature GO MVP" }`
+- **Tạo collection**: `POST /v1/base/databases/nature-go/collections` -> `{ "name": "pollution_reports" }`
+- **SDK**:
+  ```ts
+  await synapse.base.createDatabase({ name: 'nature-go' });
+  await natureDb.createCollection({ name: 'pollution_reports' });
+  ```
 
-## 4. Lưu Ý Quan Trọng Khi Deploy Không Dùng Docker
-1. **Static Uploads Persistence**: Nếu SynapseOne PaaS dùng ephemeral filesystem cho web service, hãy cấu hình thư mục lưu trữ persistent volume (nếu SynapseOne hỗ trợ) hoặc lưu ảnh qua Object Storage / Cloudinary để ảnh báo cáo ô nhiễm không bị mất sau mỗi lần redeploy.
-2. **SPA Fallback Routing**: Trên dịch vụ Frontend Static của SynapseOne, cần bật rule rewrite mọi route (`/*` -> `/index.html`) để React Router không bị lỗi `404` khi người dùng F5 ở các trang như `/map` hoặc `/campaigns/123`.
+### 3.2. CRUD & Query Document
+- **Tạo document**: `POST /v1/base/databases/nature-go/collections/:collection/documents`
+  - Payload: `{ "id": "rep_01", "data": { ... } }` (Trả về `409 document_exists` nếu trùng `id`).
+- **Đọc 1 document**: `GET /v1/base/databases/nature-go/collections/:collection/documents/:id`
+- **Cập nhật một phần (Patch)**: `PATCH /v1/base/databases/nature-go/collections/:collection/documents/:id`
+  - Payload: `{ "data": { "status": "APPROVED" } }`
+- **Truy vấn (Query)**: `POST /v1/base/databases/nature-go/collections/:collection/query`
+  - Hỗ trợ toán tử: `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `nin`, `contains`, `startsWith`, `endsWith`, `exists`, cùng nhóm logic `and` / `or` / `not`.
+  - Ví dụ lấy danh sách báo cáo đã duyệt:
+    ```ts
+    const page = await natureDb.queryDocuments('pollution_reports', {
+      where: { status: { in: ['APPROVED', 'RESOLVED'] } },
+      orderBy: [{ field: 'createdAt', direction: 'desc' }],
+      limit: 50,
+    });
+    ```
+- **Tăng/giảm số nguyên tử (Atomic Increment)**:
+  - `POST /v1/base/databases/nature-go/collections/cleanup_campaigns/documents/:id/increment`
+  - Payload: `{ "field": "participantsCount", "by": 1 }`
+
+---
+
+## 4. Tham Chiếu SynapseOCS (`/v1/ocs`) — Lưu Trữ Hình Ảnh
+
+### 4.1. Luồng Upload & Hiển Thị Ảnh
+- **Bước 1 — Tạo bucket (1 lần khi seed)**:
+  ```ts
+  await synapse.ocs.createBucket('nature-go-images', {
+    quotaBytes: 1073741824, // 1 GB
+  });
+  ```
+- **Bước 2 — Upload file nhị phân (từ `multer` buffer)**:
+  - Route Gateway: `PUT /v1/ocs/buckets/nature-go-images/objects/<key>`
+  - SDK:
+    ```ts
+    await synapse.ocs.putObject('nature-go-images', key, file.buffer, {
+      contentType: file.mimetype,
+    });
+    ```
+- **Bước 3 — Tạo Presigned URL để hiển thị trên trình duyệt**:
+  - Route Gateway: `POST /v1/ocs/buckets/nature-go-images/presign`
+  - Body: `{ "key": "images/photo.jpg", "method": "GET", "expiresIn": 900 }`
+  - SDK:
+    ```ts
+    const signed = await synapse.ocs.presign('nature-go-images', key, {
+      method: 'GET',
+      expiresIn: 900,
+    });
+    // signed.url trỏ tới route công khai /v1/ocs/signed/... không cần Authorization header
+    ```
+
+---
+
+## 5. Tham Chiếu Synapse Tunnel (`/v1/tunnel` — Tùy Chọn Khi Demo)
+Nếu chạy Backend & Frontend trên máy cá nhân và muốn chia sẻ link public cho ban giám khảo chấm điểm:
+1. Mở Console SynapseOne -> **Synapse Tunnel** (`/tunnel`) -> tạo tunnel trỏ về local app (ví dụ `http://localhost:5173`).
+2. Chạy CLI trên máy local:
+   ```bash
+   npm install -g @synapseone/cli@latest
+   export SYNAPSETUNNEL_CONNECTOR_TOKEN="st_..."
+   synapseone tunnel run <connector-id> --server-url https://tunnel.synapseone.space
+   ```
