@@ -4,7 +4,7 @@ import { natureDb } from '../../config/synapse.js';
 import { requireAuth } from '../../middlewares/auth.middleware.js';
 import { requireRole } from '../../middlewares/role.middleware.js';
 import { validate } from '../../middlewares/validate.middleware.js';
-import { getRecord, httpError, queryRecords } from '../../utils/synapse-db.js';
+import { formatCampaign, formatReport, getRecord, httpError, queryRecords } from '../../utils/synapse-db.js';
 
 const router = Router();
 const idParams = z.object({ id: z.string().min(1).max(128) });
@@ -39,7 +39,14 @@ router.get('/moderation-queue', async (_req, res, next) => {
       queryRecords('cleanup_campaigns', { status: { eq: 'PENDING' } }),
       queryRecords('cleanup_outcomes', { status: { eq: 'PENDING' } })
     ]);
-    res.json({ success: true, data: { pendingReports, pendingCampaigns, pendingOutcomes } });
+    res.json({
+      success: true,
+      data: {
+        pendingReports: pendingReports.map(formatReport),
+        pendingCampaigns: pendingCampaigns.map(formatCampaign),
+        pendingOutcomes
+      }
+    });
   } catch (error) { next(error); }
 });
 
@@ -55,14 +62,14 @@ async function moderate(collection: string, id: string, status: string, adminNot
 router.patch('/reports/:id/moderate', validate(routeSchema(statusNoteSchema(['APPROVED', 'REJECTED']), idParams)), async (req, res, next) => {
   try {
     const report = await moderate('pollution_reports', String(req.params.id), req.body.status, req.body.adminNote);
-    res.json({ success: true, data: report });
+    res.json({ success: true, data: formatReport(report) });
   } catch (error) { next(error); }
 });
 
 router.patch('/campaigns/:id/moderate', validate(routeSchema(statusNoteSchema(['APPROVED', 'REJECTED']), idParams)), async (req, res, next) => {
   try {
     const campaign = await moderate('cleanup_campaigns', String(req.params.id), req.body.status, req.body.adminNote);
-    res.json({ success: true, data: campaign });
+    res.json({ success: true, data: formatCampaign(campaign) });
   } catch (error) { next(error); }
 });
 

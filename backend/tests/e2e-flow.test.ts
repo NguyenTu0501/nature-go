@@ -89,11 +89,19 @@ describe('Nature GO API end-to-end flow', () => {
     }).expect(201);
     const reportId = reportResponse.body.data.id as string;
     expect(reportResponse.body.data.status).toBe('PENDING');
+    expect(reportResponse.body.data.reporter).toEqual({ id: userRegister.body.data.user.id, fullName: 'Nguyễn Minh Quân' });
     expect((await request(app).get('/api/reports')).body.data).toHaveLength(0);
     expect((await request(app).get('/api/reports?status=PENDING').set('Authorization', `Bearer ${adminToken}`)).body.data).toHaveLength(1);
 
-    await request(app).patch(`/api/admin/reports/${reportId}/moderate`).set('Authorization', `Bearer ${adminToken}`).send({ status: 'APPROVED' }).expect(200);
-    expect((await request(app).get('/api/reports')).body.data).toHaveLength(1);
+    const queueBeforeReportMod = await request(app).get('/api/admin/moderation-queue').set('Authorization', `Bearer ${adminToken}`).expect(200);
+    expect(queueBeforeReportMod.body.data.pendingReports[0].reporter).toEqual({ id: userRegister.body.data.user.id, fullName: 'Nguyễn Minh Quân' });
+
+    const modReport = await request(app).patch(`/api/admin/reports/${reportId}/moderate`).set('Authorization', `Bearer ${adminToken}`).send({ status: 'APPROVED' }).expect(200);
+    expect(modReport.body.data.reporter).toEqual({ id: userRegister.body.data.user.id, fullName: 'Nguyễn Minh Quân' });
+    const approvedReports = await request(app).get('/api/reports?status=APPROVED').expect(200);
+    expect(approvedReports.body.data).toHaveLength(1);
+    expect(approvedReports.body.data[0].reporter).toEqual({ id: userRegister.body.data.user.id, fullName: 'Nguyễn Minh Quân' });
+    expect((await request(app).get('/api/reports?status=RESOLVED')).body.data).toHaveLength(0);
 
     const campaignResponse = await request(app).post('/api/campaigns').set('Authorization', `Bearer ${userToken}`).send({
       title: 'Dọn sạch kênh Hòa Quý', description: 'Thu gom rác nhựa dọc bờ kênh và phân loại tại nguồn.',
@@ -101,8 +109,20 @@ describe('Nature GO API end-to-end flow', () => {
       locationName: 'Kênh Hòa Quý, Đà Nẵng', latitude: 16.0123, longitude: 108.2456,
       maxParticipants: 10, coverImageUrl: '/api/uploads/file/seed/campaign.svg', reportId
     }).expect(201);
+    expect(campaignResponse.body.data.organizer).toEqual({ id: userRegister.body.data.user.id, fullName: 'Nguyễn Minh Quân' });
     const campaignId = campaignResponse.body.data.id as string;
-    await request(app).patch(`/api/admin/campaigns/${campaignId}/moderate`).set('Authorization', `Bearer ${adminToken}`).send({ status: 'APPROVED' }).expect(200);
+    const modCampaign = await request(app).patch(`/api/admin/campaigns/${campaignId}/moderate`).set('Authorization', `Bearer ${adminToken}`).send({ status: 'APPROVED' }).expect(200);
+    expect(modCampaign.body.data.organizer).toEqual({ id: userRegister.body.data.user.id, fullName: 'Nguyễn Minh Quân' });
+    expect((await request(app).get('/api/campaigns?status=APPROVED')).body.data).toHaveLength(1);
+    expect((await request(app).get('/api/campaigns?status=COMPLETED')).body.data).toHaveLength(0);
+
+    // Also verify creating a standalone campaign with reportId: null
+    await request(app).post('/api/campaigns').set('Authorization', `Bearer ${userToken}`).send({
+      title: 'Chiến dịch độc lập không gắn báo cáo', description: 'Thu gom rác khu vực công viên ven sông Hàn.',
+      startDate: '2027-01-12T00:00:00.000Z', endDate: '2027-01-12T03:00:00.000Z',
+      locationName: 'Công viên sông Hàn, Đà Nẵng', latitude: 16.0611, longitude: 108.2275,
+      maxParticipants: 20, coverImageUrl: '/api/uploads/file/seed/campaign.svg', reportId: null
+    }).expect(201);
 
     await request(app).post(`/api/campaigns/${campaignId}/join`).set('Authorization', `Bearer ${secondToken}`).expect(200).expect(({ body }) => expect(body.data).toEqual({ joined: true, participantsCount: 1 }));
     await request(app).post(`/api/campaigns/${campaignId}/join`).set('Authorization', `Bearer ${secondToken}`).expect(400);
@@ -125,7 +145,11 @@ describe('Nature GO API end-to-end flow', () => {
     const resolvedReport = await request(app).get(`/api/reports/${reportId}`).expect(200);
     expect(resolvedReport.body.data.status).toBe('RESOLVED');
     const stats = await request(app).get('/api/admin/stats').set('Authorization', `Bearer ${adminToken}`).expect(200);
-    expect(stats.body.data).toMatchObject({ totalReports: 1, resolvedReports: 1, totalCampaigns: 1, pendingOutcomes: 0, totalParticipants: 1 });
+    expect(stats.body.data).toMatchObject({ totalReports: 1, resolvedReports: 1, totalCampaigns: 2, pendingCampaigns: 1, pendingOutcomes: 0, totalParticipants: 1 });
+
+    const activities = await request(app).get('/api/users/me/activities').set('Authorization', `Bearer ${secondToken}`).expect(200);
+    expect(activities.body.data.joinedCampaigns).toHaveLength(1);
+    expect(activities.body.data.joinedCampaigns[0].id).toBe(campaignId);
   });
 
   it('protects admin moderation and validates report input', async () => {
@@ -137,10 +161,14 @@ describe('Nature GO API end-to-end flow', () => {
     await request(app).post('/api/reports').set('Authorization', `Bearer ${user.body.data.token}`).send({ title: 'x' }).expect(400);
   });
 
-  it('uploads an image to OCS and returns a public proxy URL', async () => {
+  it('uploads an image to OCS and returns a public proxy URL with 302 redirect and CORS header', async () => {
     const user = await request(app).post('/api/auth/register').send({ fullName: 'Uploader User', email: 'upload@example.com', password: 'Password123' }).expect(201);
     const result = await request(app).post('/api/uploads/image').set('Authorization', `Bearer ${user.body.data.token}`).attach('file', Buffer.from('test-image'), { filename: 'sample.png', contentType: 'image/png' }).expect(201);
     expect(result.body.data.key).toMatch(/^images\//);
     expect(result.body.data.url).toContain('/api/uploads/file/');
+
+    const proxyRes = await request(app).get(result.body.data.url).set('Origin', 'http://localhost:5173').expect(302);
+    expect(proxyRes.headers.location).toBe(`https://storage.example/${result.body.data.key}`);
+    expect(proxyRes.headers['access-control-allow-origin']).toBe('http://localhost:5173');
   });
 });

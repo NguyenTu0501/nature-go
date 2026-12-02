@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { natureDb } from '../../config/synapse.js';
 import { optionalAuth, requireAuth } from '../../middlewares/auth.middleware.js';
 import { validate } from '../../middlewares/validate.middleware.js';
-import { getRecord, httpError, isDuplicateError, queryRecords, unwrapDocument } from '../../utils/synapse-db.js';
+import { formatCampaign, getRecord, httpError, isDuplicateError, queryRecords, unwrapDocument } from '../../utils/synapse-db.js';
 
 const router = Router();
 const visibleStatuses = ['APPROVED', 'COMPLETED'] as const;
@@ -23,16 +23,10 @@ router.get('/', optionalAuth, validate(routeSchema(z.unknown().optional(), empty
     let where: Record<string, unknown> = { status: { in: visibleStatuses } };
     if (isAdmin && query.status === 'ALL') where = {};
     else if (isAdmin && query.status) where = { status: { eq: query.status } };
+    else if (!isAdmin && query.status && visibleStatuses.includes(query.status as typeof visibleStatuses[number])) where = { status: { eq: query.status } };
     if (query.reportId) where.reportId = { eq: query.reportId };
     const campaigns = await queryRecords('cleanup_campaigns', where);
-    res.json({ success: true, data: campaigns.map(campaign => ({
-      id: campaign.id, title: campaign.title, description: campaign.description, status: campaign.status,
-      startDate: campaign.startDate, endDate: campaign.endDate, locationName: campaign.locationName,
-      latitude: campaign.latitude, longitude: campaign.longitude, maxParticipants: campaign.maxParticipants,
-      participantsCount: campaign.participantsCount, coverImageUrl: campaign.coverImageUrl ?? null,
-      reportId: campaign.reportId ?? null,
-      organizer: { id: campaign.organizerId, fullName: campaign.organizerName }, createdAt: campaign.createdAt
-    })) });
+    res.json({ success: true, data: campaigns.map(campaign => formatCampaign(campaign)) });
   } catch (error) { next(error); }
 });
 
@@ -49,8 +43,7 @@ router.get('/:id', optionalAuth, validate(routeSchema(z.unknown().optional(), id
     ]);
     const isJoined = req.user ? participants.some(person => person.userId === req.user!.id) : false;
     res.json({ success: true, data: {
-      ...campaign,
-      organizer: { id: campaign.organizerId, fullName: campaign.organizerName },
+      ...formatCampaign(campaign),
       participants: participants.map(person => ({ id: person.userId, fullName: person.userFullName, avatarUrl: person.userAvatarUrl ?? null, joinedAt: person.joinedAt })),
       isJoined, outcome
     } });
@@ -62,22 +55,23 @@ const createSchema = routeSchema(z.object({
   startDate: z.string().datetime(), endDate: z.string().datetime(), locationName: z.string().trim().min(3).max(300),
   latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180),
   maxParticipants: z.number().int().min(1).max(10000), coverImageUrl: z.string().max(1000).nullable().optional(),
-  reportId: z.string().min(1).max(128).optional()
+  reportId: z.string().min(1).max(128).nullable().optional()
 }).refine(data => Date.parse(data.endDate) > Date.parse(data.startDate), { path: ['endDate'], message: 'Thời gian kết thúc phải sau thời gian bắt đầu' }));
 
 router.post('/', requireAuth, validate(createSchema), async (req, res, next) => {
   try {
-    if (req.body.reportId) {
-      const report = await getRecord('pollution_reports', req.body.reportId);
+    const reportId = req.body.reportId ?? null;
+    if (reportId) {
+      const report = await getRecord('pollution_reports', reportId);
       if (!report || !['APPROVED', 'RESOLVED'].includes(String(report.status))) throw httpError(400, 'Chỉ có thể gắn chiến dịch với báo cáo đã được duyệt');
     }
     const now = new Date().toISOString();
     const campaign = {
-      id: `cmp_${randomUUID().replaceAll('-', '')}`, ...req.body, status: 'PENDING', participantsCount: 0,
+      id: `cmp_${randomUUID().replaceAll('-', '')}`, ...req.body, reportId, status: 'PENDING', participantsCount: 0,
       organizerId: req.user!.id, organizerName: req.user!.fullName, adminNote: null, createdAt: now, updatedAt: now
     };
     await natureDb.createDocument('cleanup_campaigns', { id: campaign.id, data: campaign });
-    res.status(201).json({ success: true, data: campaign });
+    res.status(201).json({ success: true, data: formatCampaign(campaign) });
   } catch (error) { next(error); }
 });
 

@@ -59,7 +59,7 @@ export function HomePage() {
                 <Button
                   size="lg"
                   fullWidth
-                  className="bg-white text-emerald-800 hover:bg-emerald-50 shadow-lg"
+                  variant="light"
                   leftIcon={<PlusCircle className="h-5 w-5" />}
                 >
                   Báo cáo điểm ô nhiễm
@@ -69,8 +69,7 @@ export function HomePage() {
                 <Button
                   size="lg"
                   fullWidth
-                  variant="ghost"
-                  className="border border-white/30 bg-white/10 text-white hover:bg-white/20"
+                  variant="glass"
                   leftIcon={<MapIcon className="h-5 w-5" />}
                 >
                   Xem bản đồ tương tác

@@ -145,10 +145,12 @@ function readFileAsDataUrl(file: File): Promise<string> {
 export const apiClient = {
   async register(input: RegisterInput): Promise<AuthData> {
     if (!USE_MOCK) {
-      return request<AuthData>('/auth/register', {
+      const data = await request<AuthData>('/auth/register', {
         method: 'POST',
         body: JSON.stringify(input),
       })
+      setStoredToken(data.token)
+      return data
     }
 
     await delay(300)
@@ -177,10 +179,12 @@ export const apiClient = {
 
   async login(input: LoginInput): Promise<AuthData> {
     if (!USE_MOCK) {
-      return request<AuthData>('/auth/login', {
+      const data = await request<AuthData>('/auth/login', {
         method: 'POST',
         body: JSON.stringify(input),
       })
+      setStoredToken(data.token)
+      return data
     }
 
     await delay(300)

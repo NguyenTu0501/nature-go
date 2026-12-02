@@ -40,3 +40,41 @@ export function isDuplicateError(error: unknown): boolean {
 export function httpError(status: number, message: string): Error & { status: number } {
   return Object.assign(new Error(message), { status });
 }
+
+export function formatReport(row: DbRecord): DbRecord {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    severity: row.severity,
+    status: row.status,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    address: row.address,
+    imageUrl: row.imageUrl,
+    reporter: row.reporter ?? { id: row.reporterId, fullName: row.reporterName },
+    createdAt: row.createdAt,
+    ...(row.adminNote ? { adminNote: row.adminNote } : {})
+  };
+}
+
+export function formatCampaign(row: DbRecord): DbRecord {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    status: row.status,
+    startDate: row.startDate,
+    endDate: row.endDate,
+    locationName: row.locationName,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    maxParticipants: row.maxParticipants,
+    participantsCount: Math.max(0, Number(row.participantsCount) || 0),
+    coverImageUrl: row.coverImageUrl ?? null,
+    reportId: row.reportId ?? null,
+    organizer: row.organizer ?? { id: row.organizerId, fullName: row.organizerName },
+    createdAt: row.createdAt,
+    ...(row.adminNote ? { adminNote: row.adminNote } : {})
+  };
+}

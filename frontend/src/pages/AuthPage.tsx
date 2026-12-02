@@ -38,8 +38,8 @@ export function AuthPage() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       return 'Vui lòng nhập địa chỉ email hợp lệ.'
     }
-    if (password.length < 6) {
-      return 'Mật khẩu phải có ít nhất 6 ký tự.'
+    if (password.length < 8) {
+      return 'Mật khẩu phải có ít nhất 8 ký tự.'
     }
     return null
   }
@@ -185,7 +185,7 @@ export function AuthPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Tối thiểu 6 ký tự"
+                placeholder="Tối thiểu 8 ký tự"
                 className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 text-sm text-slate-900 outline-none transition-colors focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
                 required
               />

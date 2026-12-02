@@ -8,7 +8,7 @@ import { getRecord, httpError, isDuplicateError } from '../../utils/synapse-db.j
 const router = Router();
 const paramsSchema = z.object({ id: z.string().min(1).max(128) });
 const bodySchema = z.object({
-  summary: z.string().trim().min(10).max(3000), wasteCollectedKg: z.number().min(0).max(1000000).optional(),
+  summary: z.string().trim().min(10).max(3000), wasteCollectedKg: z.number().min(0).max(1000000).nullable().optional(),
   beforeImageUrl: z.string().min(1).max(1000), afterImageUrl: z.string().min(1).max(1000)
 });
 const schema = z.object({ body: bodySchema, params: paramsSchema, query: z.object({}) });

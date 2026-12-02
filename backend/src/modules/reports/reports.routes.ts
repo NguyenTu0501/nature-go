@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { natureDb } from '../../config/synapse.js';
 import { optionalAuth, requireAuth } from '../../middlewares/auth.middleware.js';
 import { validate } from '../../middlewares/validate.middleware.js';
+import { formatCampaign, formatReport, queryRecords } from '../../utils/synapse-db.js';
 
 const router = Router();
 const severities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
@@ -34,11 +35,15 @@ router.get('/', optionalAuth, validate(listSchema), async (req, res, next) => {
     const admin = req.user?.role === 'ADMIN';
     let where: Record<string, unknown> = { status: { in: ['APPROVED', 'RESOLVED'] } };
     if (admin && query.status && query.status !== 'ALL') where = { status: { eq: query.status } };
-    if (admin && (!query.status || query.status === 'ALL')) where = {};
+    else if (admin && (!query.status || query.status === 'ALL')) where = {};
+    else if (!admin && query.status && ['APPROVED', 'RESOLVED'].includes(query.status)) where = { status: { eq: query.status } };
     if (query.severity) where.severity = { eq: query.severity };
-    const result = await natureDb.queryDocuments('pollution_reports', { where, orderBy: [{ field: 'createdAt', direction: 'desc' }], limit: 200 });
+    const rows = await queryRecords('pollution_reports', Object.keys(where).length > 0 ? where : undefined);
     const search = query.search?.toLocaleLowerCase();
-    const reports = wrap<Record<string, unknown>>(result).map(row => record(row)).filter(report => !search || `${report.title ?? ''} ${report.address ?? ''}`.toLocaleLowerCase().includes(search));
+    const reports = rows
+      .filter(report => !search || `${report.title ?? ''} ${report.address ?? ''}`.toLocaleLowerCase().includes(search))
+      .sort((a, b) => Date.parse(String(b.createdAt ?? '')) - Date.parse(String(a.createdAt ?? '')))
+      .map(report => formatReport(report));
     res.json({ success: true, data: reports });
   } catch (error) { next(error); }
 });
@@ -52,7 +57,11 @@ router.get('/:id', optionalAuth, validate(idSchema), async (req, res, next) => {
     if (!report || !report.id) { res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Không tìm thấy báo cáo' } }); return; }
     if (req.user?.role !== 'ADMIN' && !['APPROVED', 'RESOLVED'].includes(String(report.status))) { res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Không tìm thấy báo cáo' } }); return; }
     const campaigns = await natureDb.queryDocuments('cleanup_campaigns', { where: { reportId: { eq: report.id } }, limit: 100 });
-    res.json({ success: true, data: { ...report, campaigns: wrap<Record<string, unknown>>(campaigns).map(row => record(row)) } });
+    const formattedCampaigns = wrap<Record<string, unknown>>(campaigns)
+      .map(item => record(item))
+      .filter(campaign => req.user?.role === 'ADMIN' || ['APPROVED', 'COMPLETED'].includes(String(campaign.status)))
+      .map(campaign => formatCampaign(campaign));
+    res.json({ success: true, data: { ...formatReport(report), campaigns: formattedCampaigns } });
   } catch (error) { next(error); }
 });
 
@@ -61,7 +70,7 @@ router.post('/', requireAuth, validate(createSchema), async (req, res, next) => 
     const now = new Date().toISOString();
     const report = { id: `rep_${randomUUID().replaceAll('-', '')}`, ...req.body, status: 'PENDING', reporterId: req.user!.id, reporterName: req.user!.fullName, adminNote: null, createdAt: now, updatedAt: now };
     await natureDb.createDocument('pollution_reports', { id: report.id, data: report });
-    res.status(201).json({ success: true, data: report });
+    res.status(201).json({ success: true, data: formatReport(report) });
   } catch (error) { next(error); }
 });
 
